@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>지주 섯다 | game.jijuclub.com</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nanum+Brush+Script&family=Noto+Serif+KR:wght@700;900&display=swap');
+  :root { --felt-center:#420e13; --felt-edge:#110204; --gold:#f5c542; --gold-dark:#9e7314; --card-w:90px; --card-h:138px; }
+  * { box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+  body {
+    margin:0; padding:0; height:100dvh; overflow:hidden; color:#fff; font-family:'Noto Serif KR', serif;
+    background:radial-gradient(circle at 50% 45%, var(--felt-center) 0%, #240609 55%, var(--felt-edge) 100%);
+    display:flex; flex-direction:column; justify-content:space-between;
+  }
+  body::before {
+    content:""; position:fixed; inset:8px; border:2px solid rgba(245,197,66,0.32);
+    border-radius:18px; pointer-events:none; box-shadow:inset 0 0 70px rgba(0,0,0,0.9); z-index:1;
+  }
+  @keyframes tableShake {
+    0%,100%{transform:translate(0,0) rotate(0)} 20%{transform:translate(-7px,5px) rotate(-.7deg)}
+    40%{transform:translate(7px,-5px) rotate(.7deg)} 60%{transform:translate(-5px,-3px) rotate(-.3deg)}
+    80%{transform:translate(5px,3px) rotate(.3deg)}
+  }
+  .shake { animation:tableShake .34s cubic-bezier(.36,.07,.19,.97) both; }
+
+  .top-bar { display:flex; justify-content:space-between; align-items:center; padding:12px 14px 4px; z-index:10; gap:4px; }
+  .brand-badge { font-family:'Black Han Sans',sans-serif; font-size:17px; color:var(--gold); text-shadow:0 2px 6px #000; }
+  .mode-switch { display:flex; background:rgba(0,0,0,0.65); border:1px solid var(--gold-dark); border-radius:20px; overflow:hidden; }
+  .mode-btn { border:none; background:transparent; color:#ccc; font-family:'Noto Serif KR',serif; font-size:11px; font-weight:700; padding:5px 9px; cursor:pointer; }
+  .mode-btn.active { background:linear-gradient(180deg,#f5c542,#b45309); color:#1a0505; }
+  .mini-pill { background:rgba(0,0,0,0.65); border:1px solid var(--gold-dark); color:#ffe066; border-radius:14px; font-size:11px; padding:4px 8px; cursor:pointer; }
+
+  .player-zone { display:flex; flex-direction:column; align-items:center; gap:6px; z-index:5; }
+  .player-plate {
+    display:flex; align-items:center; gap:8px;
+    background:linear-gradient(180deg,rgba(35,15,15,0.92),rgba(10,4,4,0.96));
+    border:1.5px solid var(--gold-dark); padding:5px 14px; border-radius:30px; box-shadow:0 4px 14px rgba(0,0,0,0.75);
+  }
+  .player-plate.active-turn { border-color:#ffe47a; box-shadow:0 0 18px rgba(245,197,66,0.7); }
+  .p-name { font-size:13px; font-weight:700; color:#f3e5c8; cursor:pointer; text-decoration:underline dotted rgba(245,197,66,0.5); }
+  .p-money { font-size:14px; font-weight:900; color:var(--gold); }
+  .p-won { font-size:11px; color:#aaa; }
+  .cards-row { display:flex; gap:8px; justify-content:center; align-items:center; min-height:var(--card-h); position:relative; }
+
+  .center-stage { display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:6; }
+  .pot-box {
+    background:radial-gradient(circle,rgba(0,0,0,0.82) 0%,rgba(0,0,0,0.45) 100%);
+    border:1px solid rgba(245,197,66,0.45); border-radius:16px; padding:8px 26px; text-align:center;
+  }
+  .pot-label { font-size:10px; color:#d4af37; letter-spacing:2px; }
+  .pot-value { font-family:'Black Han Sans',sans-serif; font-size:30px; color:#ffe066; text-shadow:0 2px 10px rgba(255,180,0,0.55); }
+  .pot-krw { font-size:11px; color:#ccc; }
+  .chip-stack { display:flex; gap:4px; margin-top:5px; height:16px; }
+  .chip { width:16px; height:16px; border-radius:50%; border:2px dashed #fff; box-shadow:0 2px 4px rgba(0,0,0,0.85); animation:chipDrop .25s ease-out; }
+  @keyframes chipDrop { from{transform:translateY(-18px) scale(1.4);opacity:0} to{transform:translateY(0) scale(1);opacity:1} }
+
+  .ink-calligraphy {
+    position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(circle,rgba(0,0,0,0.65) 0%,rgba(0,0,0,0.92) 100%);
+    pointer-events:none; opacity:0; z-index:200;
+  }
+  .ink-calligraphy.show { animation:inkBlast 1.8s cubic-bezier(.16,1,.3,1) forwards; }
+  .ink-text { font-family:'Nanum Brush Script',cursive; font-size:94px; color:#ffe066; text-shadow:0 0 25px #ff6b00,0 6px 0 #450a0a,0 12px 35px #000; letter-spacing:6px; }
+  .ink-sub { font-family:'Black Han Sans',sans-serif; font-size:22px; color:#fff; margin-top:-8px; }
+  @keyframes inkBlast { 0%{opacity:0;transform:scale(2.5) rotate(-5deg)} 18%{opacity:1;transform:scale(.95)} 80%{opacity:1;transform:scale(1)} 100%{opacity:0;transform:scale(1.1)} }
+
+  .callout-banner {
+    position:fixed; top:43%; left:50%; transform:translate(-50%,-50%) scale(.5);
+    font-family:'Black Han Sans',sans-serif; font-size:52px; color:#fff;
+    text-shadow:0 4px 0 #8b0000,0 8px 25px rgba(0,0,0,0.95); pointer-events:none; opacity:0; z-index:150; white-space:nowrap;
+  }
+  .callout-show { animation:calloutPop .8s cubic-bezier(.18,.89,.32,1.28) forwards; }
+  @keyframes calloutPop { 0%{opacity:0;transform:translate(-50%,-50%) scale(2.1)} 22%{opacity:1;transform:translate(-50%,-50%) scale(.96)} 80%{opacity:1;transform:translate(-50%,-50%) scale(1)} 100%{opacity:0;transform:translate(-50%,-65%) scale(.9)} }
+
+  .hwatu-card {
+    width:var(--card-w); height:var(--card-h); border-radius:8px; background:#fdfaf2;
+    border:2px solid #222; box-shadow:0 8px 18px rgba(0,0,0,0.8),inset 0 0 0 2px #d92b2b;
+    position:relative; overflow:hidden; transition:transform .2s;
+  }
+  .hwatu-card.slam { animation:cardSlam .26s cubic-bezier(.22,.61,.36,1); }
+  @keyframes cardSlam { 0%{transform:scale(1.55) translateY(-35px) rotate(-7deg);opacity:0} 100%{transform:scale(1) translateY(0) rotate(0);opacity:1} }
+  .hwatu-card.selectable { cursor:pointer; border-color:#facc15; box-shadow:0 0 18px rgba(250,204,21,0.85); animation:floatSelect .9s infinite alternate; }
+  @keyframes floatSelect { from{transform:translateY(0)} to{transform:translateY(-8px)} }
+  .discard-tag { position:absolute; bottom:0; inset-x:0; background:rgba(220,38,38,0.92); color:#fff; font-size:11px; font-weight:900; text-align:center; padding:3px 0; }
+  .hwatu-back { background:repeating-radial-gradient(circle at 50% 50%,#9e1118 0,#9e1118 6px,#6e080d 7px,#6e080d 12px); border:2.5px solid #1a0505; }
+  .peel-cover { position:absolute; cursor:grab; touch-action:none; z-index:20; box-shadow:0 12px 26px rgba(0,0,0,0.92); }
+  .peel-hint { position:absolute; bottom:-20px; left:50%; transform:translateX(-50%); font-size:11px; color:#ffdf6b; animation:pulseHint 1.2s infinite; white-space:nowrap; }
+  @keyframes pulseHint { 0%,100%{opacity:.4} 50%{opacity:1} }
+  /* [수정 ③] 2구를 덮는 자리(1구는 옆에 펼쳐 둠) */
+  .peel-slot { position:relative; width:var(--card-w); height:var(--card-h); }
+  /* [수정 기타-3인] 상대가 여럿이면 가로로 나란히, 카드는 작게 */
+  .opp-zone { flex-direction:row; flex-wrap:wrap; justify-content:center; gap:10px; }
+  .opp-seat { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .opp-zone.multi .hwatu-card { width:56px; height:86px; }
+  .opp-zone.multi .cards-row { min-height:86px; gap:4px; }
+  .opp-zone.multi .player-plate { padding:3px 8px; gap:4px; }
+
+  .my-hand-badge { background:linear-gradient(90deg,transparent,rgba(0,0,0,0.88),transparent); color:#ffe066; font-family:'Black Han Sans',sans-serif; font-size:20px; padding:3px 28px; text-shadow:0 2px 8px #000; min-height:32px; }
+  .betting-panel { background:linear-gradient(180deg,rgba(18,5,7,0.94),#090203); border-top:1.5px solid rgba(245,197,66,0.35); padding:10px 14px 16px; z-index:15; }
+  .status-line { text-align:center; font-size:12px; color:#f0dec0; margin-bottom:8px; min-height:18px; }
+  .btn-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; max-width:480px; margin:0 auto; }
+  .bet-btn { border:none; border-radius:10px; padding:11px 6px; font-family:'Black Han Sans',sans-serif; font-size:16px; color:#fff; cursor:pointer; box-shadow:0 4px 0 rgba(0,0,0,0.8),inset 0 1px 1px rgba(255,255,255,0.3); }
+  .bet-btn:active:not(:disabled) { transform:translateY(3px); }
+  .bet-btn:disabled { opacity:.3; cursor:not-allowed; filter:grayscale(.8); }
+  .bet-btn span { display:block; font-family:'Noto Serif KR',serif; font-size:10px; opacity:.85; margin-top:2px; }
+  .btn-die { background:linear-gradient(180deg,#4b5563,#1f2937); }
+  .btn-call { background:linear-gradient(180deg,#16a34a,#14532d); }
+  .btn-bbing { background:linear-gradient(180deg,#2563eb,#1e3a8a); }
+  .btn-ddadang { background:linear-gradient(180deg,#d97706,#78350f); }
+  .btn-half { background:linear-gradient(180deg,#dc2626,#7f1d1d); }
+  .btn-full { background:linear-gradient(180deg,#9333ea,#4c1d95); border:1px solid #f5c542; }
+  .btn-next { grid-column:span 3; background:linear-gradient(180deg,#f5c542,#b45309); color:#1a0505; font-size:19px; padding:13px; }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="brand-badge">🎴 지주 섯다</div>
+  <div class="mode-switch">
+    <button class="mode-btn active" id="btn-mode-2" onclick="switchMode('2CARD')">2장 정통</button>
+    <button class="mode-btn" id="btn-mode-3" onclick="switchMode('3CARD')">3장 전략</button>
+  </div>
+  <div style="display:flex; gap:4px;">
+    <button class="mini-pill" id="bgm-btn" onclick="toggleBGM()">🔇 BGM</button>
+    <button class="mini-pill" onclick="requestRanking()">🏆 랭킹</button>
+  </div>
+</div>
+
+<!-- [수정 기타-3인] 상대 자리를 고정 1명 → 인원수만큼 그리도록 바꿈(updateUI 에서 채움) -->
+<div class="player-zone opp-zone" id="opp-zone">
+  <div class="opp-seat">
+    <div class="player-plate"><span class="p-name">상대 기다리는 중</span></div>
+    <div class="cards-row"></div>
+  </div>
+</div>
+
+<div class="center-stage">
+  <div class="pot-box">
+    <div class="pot-label">총 판돈 (1p = 10원)</div>
+    <div class="pot-value" id="pot-points">2.0p</div>
+    <div class="pot-krw" id="pot-won">20원</div>
+  </div>
+  <div class="chip-stack" id="chip-stack"></div>
+</div>
+
+<div class="player-zone">
+  <div class="my-hand-badge" id="my-hand-name"></div>
+  <div class="cards-row" id="my-cards"></div>
+  <div class="player-plate" id="my-plate">
+    <span class="p-name" id="my-name" onclick="changeNickname()" title="터치하여 닉네임 변경">지주회원</span>
+    <span class="p-money" id="my-points">1,000.0p</span>
+    <span class="p-won" id="my-won">(10,000원)</span>
+  </div>
+</div>
+
+<div class="betting-panel">
+  <div class="status-line" id="status-msg">서버 연결 중...</div>
+  <div class="btn-grid" id="btn-grid"></div>
+</div>
+
+<div class="callout-banner" id="callout"></div>
+<div class="ink-calligraphy" id="ink-overlay">
+  <div class="ink-text" id="ink-title">삼팔광땡</div>
+  <div class="ink-sub" id="ink-sub">천하무적!</div>
+</div>
+
+<div id="rank-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:300; align-items:center; justify-content:center;">
+  <div style="background:#1c0709; border:2px solid #f5c542; border-radius:16px; width:88%; max-width:380px; padding:18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <strong style="color:#f5c542; font-size:18px;">🏆 지주클럽 통합 랭킹</strong>
+      <button onclick="document.getElementById('rank-modal').style.display='none'" style="background:#7f1d1d; color:#fff; border:none; border-radius:8px; padding:4px 10px;">닫기</button>
+    </div>
+    <div id="rank-list" style="font-size:13px; line-height:1.9; color:#f3e5c8;"></div>
+  </div>
+</div>
+
+<script>
+// 이슈 #7 수정: BGM 파일 존재 여부 확인 후 버튼 노출
+const bgmAudio = new Audio('/sounds/bgm_trot.mp3');
+bgmAudio.loop = true; bgmAudio.volume = 0.35;
+let bgmOn = false;
+
+fetch('/sounds/bgm_trot.mp3', { method: 'HEAD' })
+  .then(r => { if (!r.ok) document.getElementById('bgm-btn').style.display = 'none'; })
+  .catch(() => { document.getElementById('bgm-btn').style.display = 'none'; });
+
+function toggleBGM() {
+  bgmOn = !bgmOn;
+  const btn = document.getElementById('bgm-btn');
+  if (bgmOn) { bgmAudio.play().catch(()=>{}); btn.textContent = "🔊 BGM"; }
+  else { bgmAudio.pause(); btn.textContent = "🔇 BGM"; }
+}
+
+const AudioEngine = {
+  ctx: null,
+  mp3Map: {
+    "삥":"/sounds/bbing.mp3","콜":"/sounds/call.mp3","따당":"/sounds/ddadang.mp3",
+    "하프":"/sounds/half.mp3","풀":"/sounds/full.mp3","다이":"/sounds/die.mp3",
+    "삼팔광땡":"/sounds/38kwang.mp3","일팔광땡":"/sounds/18kwang.mp3",
+    "일삼광땡":"/sounds/13kwang.mp3","장땡":"/sounds/jangddaeng.mp3","암행어사":"/sounds/amhaeng.mp3"
+  },
+  init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+  playSlam(power = 1.0) {
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(175 * power, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+    gain.gain.setValueAtTime(0.8, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.16);
+  },
+  playVoice(keyText) {
+    const cleanKey = Object.keys(this.mp3Map).find(k => keyText.includes(k));
+    if (cleanKey) {
+      new Audio(this.mp3Map[cleanKey]).play().catch(() => this.speakTTS(keyText));
+      return;
+    }
+    this.speakTTS(keyText);
+  },
+  speakTTS(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.pitch = 0.72; u.rate = 1.15;
+    window.speechSynthesis.speak(u);
+  }
+};
+
+function renderHwatuSVG(card, extraClass = "", overlayTag = "", onClickAttr = "") {
+  if (!card || card.type === 'back') return `<div class="hwatu-card hwatu-back slam ${extraClass}"></div>`;
+  const m = card.month, t = card.type;
+  const ribbonColors = {1:'#d91e2a',2:'#d91e2a',3:'#d91e2a',4:'#b91c1c',5:'#b91c1c',7:'#b91c1c',6:'#1d4ed8',9:'#1d4ed8',10:'#1d4ed8'};
+  const monthTitles = {1:"송학",2:"매조",3:"벚꽃",4:"흑싸리",5:"난초",6:"모란",7:"홍싸리",8:"공산",9:"국진",10:"단풍"};
+
+  let motif = '';
+  if (t === 'kwang') {
+    motif = `<circle cx="48" cy="48" r="26" fill="#dc2626"/><circle cx="48" cy="48" r="19" fill="#facc15"/><text x="48" y="55" font-size="22" font-weight="900" fill="#7f1d1d" text-anchor="middle">光</text>`;
+  } else if (t === 'tti') {
+    const col = ribbonColors[m] || '#dc2626';
+    const label = [1,2,3].includes(m) ? '홍단' : ([6,9,10].includes(m) ? '청단' : '초단');
+    motif = `<path d="M18,52 Q48,36 78,52 L74,78 Q48,62 22,78 Z" fill="${col}" stroke="#111" stroke-width="2"/><text x="48" y="64" font-size="13" font-weight="900" fill="#fff" text-anchor="middle">${label}</text>`;
+  } else {
+    motif = `<ellipse cx="48" cy="68" rx="26" ry="20" fill="#15803d"/><circle cx="38" cy="52" r="11" fill="#eab308"/><circle cx="58" cy="56" r="9" fill="#ea580c"/><text x="48" y="106" font-size="12" font-weight="900" fill="#14532d" text-anchor="middle">열끗</text>`;
+  }
+
+  return `
+    <div class="hwatu-card slam ${extraClass}" ${onClickAttr}>
+      <svg viewBox="0 0 96 148" width="100%" height="100%">
+        <rect x="4" y="4" width="88" height="140" rx="5" fill="#fffbeb" stroke="#b91c1c" stroke-width="2"/>
+        <rect x="10" y="10" width="24" height="24" rx="4" fill="#111"/>
+        <text x="22" y="27" font-size="15" font-weight="900" fill="#facc15" text-anchor="middle">${m}</text>
+        <text x="64" y="26" font-size="11" font-weight="700" fill="#444" text-anchor="middle">${monthTitles[m]}</text>
+        ${motif}
+        <path d="M8,122 Q32,110 52,126 T88,120 L88,142 L8,142 Z" fill="#111"/>
+      </svg>
+      ${overlayTag}
+    </div>
+  `;
+}
+
+// [수정 기타-XSS] 닉네임 등 사용자가 넣은 글자를 HTML 에 끼울 때는 반드시 이 함수를 거침
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// [수정 ⑤] 계정 비밀값(이 브라우저만 아는 무작위 값)
+function newSecret() {
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+let isPeeled = false;
+function triggerShake(intense = false) {
+  document.body.classList.remove('shake'); void document.body.offsetWidth;
+  document.body.classList.add('shake'); AudioEngine.playSlam(intense ? 1.4 : 1.0);
+}
+function showCallout(text, speak = true) {
+  const el = document.getElementById('callout');
+  el.textContent = text; el.classList.remove('callout-show'); void el.offsetWidth; el.classList.add('callout-show');
+  if (speak) AudioEngine.playVoice(text);
+}
+function showInkCalligraphy(title, sub) {
+  const ov = document.getElementById('ink-overlay');
+  document.getElementById('ink-title').textContent = title;
+  document.getElementById('ink-sub').textContent = sub;
+  ov.classList.remove('show'); void ov.offsetWidth; ov.classList.add('show');
+  AudioEngine.playVoice(title);
+}
+function addChips(count = 3) {
+  const stack = document.getElementById('chip-stack');
+  const colors = ['#dc2626','#2563eb','#eab308','#16a34a'];
+  for (let i = 0; i < count; i++) {
+    if (stack.children.length > 14) stack.removeChild(stack.firstChild);
+    const c = document.createElement('div'); c.className = 'chip';
+    c.style.background = colors[Math.floor(Math.random()*colors.length)];
+    stack.appendChild(c);
+  }
+}
+
+// [수정 ③] 설명대로 "1구는 펼쳐 두고, 2구만 뒷면으로 덮어 밀어서 까는" 방식으로 바꿈.
+//   덮개 아래에 실제 2구를 깔아 두어, 조금씩 밀면 진짜로 패가 보임(예전엔 아래도 뒷면이었음).
+//   또 상대가 베팅할 때마다 다시 그려 밀던 손가락이 끊기지 않도록, 같은 패면 다시 그리지 않음.
+function setupPeelCards(c1, c2, handName) {
+  const box = document.getElementById('my-cards'), badge = document.getElementById('my-hand-name');
+  const key = `${c1.id}|${c2.id}|${isPeeled ? 'open' : 'closed'}`;
+  if (box.dataset.peelKey === key) { if (isPeeled) badge.textContent = handName; return; }
+  box.dataset.peelKey = key;
+  if (isPeeled) { box.innerHTML = renderHwatuSVG(c1) + renderHwatuSVG(c2); badge.textContent = handName; return; }
+  badge.textContent = "2구를 밀어서 쪼이세요";
+  box.innerHTML = renderHwatuSVG(c1) + `
+    <div class="peel-slot">
+      <div style="position:absolute; inset:0;">${renderHwatuSVG(c2)}</div>
+      <div id="peel-top" class="peel-cover" style="inset:0;">${renderHwatuSVG({id:"back",type:"back"})}</div>
+      <div class="peel-hint">👆 밀어서 쪼이기 (터치하면 바로 오픈)</div>
+    </div>
+  `;
+  const topCard = document.getElementById('peel-top');
+  let startX = 0, startY = 0, dragging = false;
+  const revealAll = () => {
+    if (isPeeled) return;
+    isPeeled = true; triggerShake(true);
+    box.innerHTML = renderHwatuSVG(c1) + renderHwatuSVG(c2);
+    box.dataset.peelKey = `${c1.id}|${c2.id}|open`;
+    badge.textContent = handName; AudioEngine.playVoice(handName);
+  };
+  topCard.addEventListener('pointerdown', e => { dragging=true; startX=e.clientX; startY=e.clientY; topCard.setPointerCapture(e.pointerId); });
+  topCard.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    topCard.style.transform = `translate(${dx}px,${dy}px) rotate(${dx*0.15}deg)`;
+    if (Math.hypot(dx,dy) > 65) { dragging=false; revealAll(); }
+  });
+  topCard.addEventListener('pointerup', e => {
+    if (!dragging) return; dragging=false;
+    if (Math.hypot(e.clientX-startX, e.clientY-startY) < 10) revealAll();
+    else topCard.style.transform = 'translate(0,0)';
+  });
+}
+
+let ws = null, myPid = null;
+function connectServer() {
+  const isHttps = location.protocol === 'https:';
+  const wsUrl = isHttps ? `wss://${location.host}/ws/sutda` : `ws://${location.hostname || 'localhost'}:8766`;
+  ws = new WebSocket(wsUrl);
+  ws.onopen = () => {
+    // [수정 ⑤] 기존 회원 아이디는 그대로 쓰고, 새 회원 아이디는 맞히기 어렵게 길게 만듦.
+    //   비밀값(secret)을 함께 보내 "이 아이디의 주인"임을 지갑이 확인함.
+    const uid = localStorage.getItem('jiju_sutda_uid') || ('member_' + newSecret().slice(0, 12));
+    const secret = localStorage.getItem('jiju_sutda_secret') || newSecret();
+    const nick = localStorage.getItem('jiju_sutda_nick') || '지주회원';
+    localStorage.setItem('jiju_sutda_uid', uid);
+    localStorage.setItem('jiju_sutda_secret', secret);
+    ws.send(JSON.stringify({ cmd: 'SET_PROFILE', user_id: uid, secret, nickname: nick }));
+  };
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'WELCOME') myPid = msg.pid;
+    else if (msg.type === 'STATE_UPDATE') updateUI(msg);
+    else if (msg.type === 'NOTICE') document.getElementById('status-msg').textContent = msg.message;  // [수정 ⑫] 안내문
+    else if (msg.type === 'AUTH_FAIL') {
+      // [수정 ⑤] 이 아이디가 다른 기기에 등록된 경우: 사용자에게 물어보고 새 아이디로 시작
+      document.getElementById('status-msg').textContent = msg.message;
+      if (confirm(msg.message + "\n새 아이디로 시작할까요? (기존 아이디의 포인트는 그 기기에서만 쓸 수 있습니다)")) {
+        localStorage.removeItem('jiju_sutda_uid'); localStorage.removeItem('jiju_sutda_secret');
+        ws.onclose = null; ws.close(); connectServer();
+      }
+    }
+    else if (msg.type === 'RANKING_DATA') {
+      // [수정 기타-XSS] 닉네임을 escapeHtml 로 감싸, 닉네임에 넣은 코드가 실행되지 않게 함
+      document.getElementById('rank-list').innerHTML = msg.list.map(r =>
+        `<div style="display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding:3px 0;">
+          <span>${r.rank}위. <b>${escapeHtml(r.nickname)}</b> (${r.wins}승 ${r.losses}패)</span>
+          <span style="color:#ffe066;font-weight:700;">${r.points.toLocaleString()}p</span>
+        </div>`
+      ).join('') || '기록이 없습니다.';
+      document.getElementById('rank-modal').style.display = 'flex';
+    }
+  };
+  ws.onerror = () => { document.getElementById('status-msg').textContent = "서버(8766) 연결 대기 중"; };
+}
+
+function changeNickname() {
+  const nick = prompt("사용할 타짜 닉네임을 입력하세요 (최대 10자):", localStorage.getItem('jiju_sutda_nick') || '지주회원');
+  if (nick && nick.trim()) {
+    localStorage.setItem('jiju_sutda_nick', nick.trim());
+    const uid = localStorage.getItem('jiju_sutda_uid');
+    const secret = localStorage.getItem('jiju_sutda_secret');  // [수정 ⑤] 닉네임 변경 때도 비밀값 함께 전송
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'SET_PROFILE', user_id: uid, secret, nickname: nick.trim() }));
+  }
+}
+function requestRanking() { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'GET_RANKING' })); }
+function switchMode(mode) { AudioEngine.init(); if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'SET_MODE', mode })); }
+function sendAction(action) { AudioEngine.init(); if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'ACTION', action })); }
+function sendDiscard(index) { AudioEngine.init(); triggerShake(true); if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'DISCARD', index })); }
+function sendNextGame() { AudioEngine.init(); if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ cmd: 'NEXT_GAME' })); }
+
+function updateUI(state) {
+  document.getElementById('btn-mode-2').classList.toggle('active', state.mode === '2CARD');
+  document.getElementById('btn-mode-3').classList.toggle('active', state.mode === '3CARD');
+  document.getElementById('pot-points').textContent = `${state.pot.toFixed(1)}p`;
+  document.getElementById('pot-won').textContent = `${Math.round(state.pot * 10).toLocaleString()}원`;
+  document.getElementById('status-msg').textContent = state.message || '';
+
+  if (state.last_action) {
+    const act = state.last_action;
+    if (act.action_kr) {
+      const intense = ['HALF','FULL','DDADANG'].includes(act.action);
+      triggerShake(intense); addChips(intense ? 5 : 2); showCallout(act.action_kr + "!");
+    } else if (act.action === 'SHOWDOWN_WIN') {
+      triggerShake(true);
+      if (act.tier === 'god' || act.tier === 'high') showInkCalligraphy(act.reason.replace(" 승리!",""), `+${act.win_pot}p (${Math.round(act.win_pot*10).toLocaleString()}원)`);
+      else showCallout(act.reason);
+    } else if (act.action === 'REMATCH') showInkCalligraphy("구사 재경기", "판돈을 유지하고 다시 돌립니다!");
+  }
+
+  const me = state.players[myPid];
+  // [수정 기타-3인] 상대를 한 명만 찾던 것을 전원으로
+  const opps = Object.values(state.players).filter(p => p.pid !== myPid);
+
+  if (me) {
+    document.getElementById('my-name').textContent = me.name;
+    document.getElementById('my-points').textContent = `${me.points.toFixed(1)}p`;
+    document.getElementById('my-won').textContent = `(${Math.round(me.points * 10).toLocaleString()}원)`;
+    document.getElementById('my-plate').classList.toggle('active-turn', state.current_turn === me.pid);
+    const myBox = document.getElementById('my-cards'), handBadge = document.getElementById('my-hand-name');
+
+    if (me.spectator) {
+      // [수정 ⑧] 판 도중 들어온 사람은 관전 표시
+      myBox.dataset.peelKey = ''; myBox.innerHTML = '';
+      handBadge.textContent = '관전 중 — 다음 판부터 참여합니다';
+    } else if (state.phase === 'SELECT_2' && me.cards.length === 3) {
+      myBox.dataset.peelKey = '';
+      handBadge.textContent = `최고 조합: ${me.hand ? me.hand.name : ''} (버릴 1장 터치)`;
+      myBox.innerHTML = me.cards.map((c, idx) => renderHwatuSVG(c, "selectable", `<div class="discard-tag">터치해 버리기</div>`, `onclick="sendDiscard(${idx})"`)).join('');
+    } else if (me.cards.length === 1) {
+      myBox.dataset.peelKey = '';
+      isPeeled = false; myBox.innerHTML = renderHwatuSVG(me.cards[0]); handBadge.textContent = me.cards[0].name;
+    } else if (me.cards.length === 2 && state.mode === '2CARD') {
+      if (state.phase === 'SHOWDOWN') isPeeled = true;
+      setupPeelCards(me.cards[0], me.cards[1], me.hand ? me.hand.name : '');
+    } else {
+      myBox.dataset.peelKey = '';
+      myBox.innerHTML = me.cards.map(c => renderHwatuSVG(c)).join(''); handBadge.textContent = me.hand ? me.hand.name : '';
+    }
+  }
+
+  // [수정 기타-3인] 상대 전원을 그림(이름은 escapeHtml 로 감쌈)
+  const oz = document.getElementById('opp-zone');
+  oz.classList.toggle('multi', opps.length > 1);
+  oz.innerHTML = opps.map(o => `
+    <div class="opp-seat">
+      <div class="player-plate ${state.current_turn === o.pid ? 'active-turn' : ''}">
+        <span class="p-name">${escapeHtml(o.name)}${o.folded ? ' (다이)' : ''}${o.spectator ? ' (관전)' : ''}</span>
+        <span class="p-money">${o.points.toFixed(1)}p</span>
+        <span class="p-won">(${Math.round(o.points * 10).toLocaleString()}원)</span>
+      </div>
+      <div class="cards-row">${o.cards.map(c => renderHwatuSVG(c)).join('')}</div>
+    </div>`).join('') ||
+    `<div class="opp-seat"><div class="player-plate"><span class="p-name">상대 기다리는 중</span></div><div class="cards-row"></div></div>`;
+
+  const grid = document.getElementById('btn-grid');
+  const inHand = me && !me.spectator && !me.folded;
+  if (state.phase === 'SHOWDOWN' || state.phase === 'WAITING') {
+    grid.innerHTML = `<button class="bet-btn btn-next" onclick="sendNextGame()">다음 판 시작 (기본 1p)</button>`;
+  } else if (state.phase === 'SELECT_2') {
+    grid.innerHTML = (inHand && me.cards.length === 3)
+      ? `<button class="bet-btn btn-next" disabled>위 화투패 3장 중 버릴 1장을 터치하세요</button>`
+      : `<button class="bet-btn btn-next" disabled>다른 참가자가 패를 고르는 중입니다</button>`;
+  } else if (!inHand) {
+    // [수정 ⑧] 관전자·다이한 사람에게는 베팅 버튼 대신 안내
+    grid.innerHTML = `<button class="bet-btn btn-next" disabled>${me && me.folded ? '다이 — 판이 끝나길 기다리는 중' : '관전 중 — 다음 판부터 참여'}</button>`;
+  } else {
+    const isMyTurn = (state.current_turn === myPid);
+    // [수정 ⑪] 버튼 금액을 서버가 실제로 받을 금액(bet_preview)으로 표시. 콜은 "맞춰야 할 차액".
+    const bp = state.bet_preview || {};
+    const amt = k => (bp[k] || 0).toFixed(1);
+    grid.innerHTML = `
+      <button class="bet-btn btn-die" ${!isMyTurn?'disabled':''} onclick="sendAction('DIE')">다이<span>기권</span></button>
+      <button class="bet-btn btn-bbing" ${!isMyTurn?'disabled':''} onclick="sendAction('BBING')">삥<span>+${amt('BBING')}p</span></button>
+      <button class="bet-btn btn-call" ${!isMyTurn?'disabled':''} onclick="sendAction('CALL')">콜<span>+${amt('CALL')}p</span></button>
+      <button class="bet-btn btn-ddadang" ${!isMyTurn?'disabled':''} onclick="sendAction('DDADANG')">따당<span>+${amt('DDADANG')}p</span></button>
+      <button class="bet-btn btn-half" ${!isMyTurn?'disabled':''} onclick="sendAction('HALF')">하프<span>+${amt('HALF')}p</span></button>
+      <button class="bet-btn btn-full" ${!isMyTurn?'disabled':''} onclick="sendAction('FULL')">풀<span>+${amt('FULL')}p</span></button>
+    `;
+  }
+}
+connectServer();
+</script>
+</body>
+</html>
