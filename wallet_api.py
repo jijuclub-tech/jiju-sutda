@@ -64,8 +64,8 @@ CONN = get_conn()
 
 
 def require_key(key: Optional[str]):
-    # [수정 ④] 열쇠가 설정된 경우에만 검사(설정 안 하면 기존처럼 동작, 대신 127.0.0.1 에서만 받음).
-    if API_KEY and not hmac.compare_digest((key or "").encode(), API_KEY.encode()):
+    # 쓰기 요청에는 서버 간 인증 키가 필요합니다.
+    if not API_KEY or not hmac.compare_digest((key or "").encode(), API_KEY.encode()):
         raise HTTPException(status_code=401, detail="wallet key required")
 
 
@@ -99,13 +99,11 @@ class AuthRequest(BaseModel):
 
 
 @app.get("/api/wallet/{user_id}")
-def get_balance(user_id: str, nickname: str = "지주회원"):
+def get_balance(user_id: str):
     with _db_lock:
         row = _row(user_id)
         if not row:
-            CONN.execute("INSERT INTO wallet (user_id, nickname, points) VALUES (?, ?, 1000.0)", (user_id, nickname))
-            CONN.commit()
-            return {"user_id": user_id, "nickname": nickname, "points": 1000.0, "krw": 10000, "wins": 0, "losses": 0}
+            raise HTTPException(status_code=404, detail="wallet not found")
         return row
 
 

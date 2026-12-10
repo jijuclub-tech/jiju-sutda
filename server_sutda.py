@@ -424,7 +424,7 @@ class SutdaRoom:
             self.mode = mode
         if keep_pot:
             # [수정 ⑧] 재경기는 이전 판 참가자끼리만(도중에 들어온 관전자가 공짜로 끼지 않게)
-            order = [pid for pid in self.turn_order if pid in self.players]
+            order = [p.pid for p in self.active()]
         else:
             self.sync_bot()
             order = [pid for pid, p in self.players.items() if p.is_bot or p.ready]

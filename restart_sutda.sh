@@ -4,11 +4,29 @@
 set -e
 cd "$(dirname "$0")"
 
-# 새 판 서버는 처음 켤 때 DB 에 칸을 덧붙이므로, 만일을 위해 먼저 백업
-if [ -f jiju_wallet.db ]; then
-  cp jiju_wallet.db "jiju_wallet.db.bak_$(date +%Y%m%d_%H%M%S)"
-  echo "DB 백업 완료"
-fi
+# 백업이 실패하면 기존 프로세스를 계속 실행합니다.
+: "${WALLET_API_KEY:?WALLET_API_KEY must be set and exported}"
+python3 - <<'BACKUP'
+import os
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+source = Path(os.environ.get("WALLET_DB", "jiju_wallet.db")).resolve()
+if source.exists():
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    backup = source.with_name(f"{source.name}.bak_{stamp}")
+    src = sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True)
+    dst = sqlite3.connect(backup)
+    try:
+        src.backup(dst)
+        if dst.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise RuntimeError("Wallet backup integrity check failed")
+    finally:
+        dst.close()
+        src.close()
+    print(f"DB 백업 완료: {backup}")
+BACKUP
 
 pkill -f "wallet_api.py" || true
 pkill -f "server_sutda.py" || true
