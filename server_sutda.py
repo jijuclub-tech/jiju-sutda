@@ -8,10 +8,10 @@ import logging
 import os
 import random
 import secrets
+import sqlite3
 import urllib.error
 import urllib.request
 import uuid
-from collections import deque
 from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any, Dict, List, Optional
@@ -65,54 +65,58 @@ async def wallet_ranking(limit: int = 10) -> list:
 
 
 class WalletBook:
-    """[수정 ⑫] 지갑 서버가 꺼졌을 때의 거래를 버리지 않고 줄 세워 두었다가, 켜지면 순서대로 다시 보냄.
-    - 한 사용자에게 밀린 거래가 있으면, 새 거래도 그 뒤에 줄 세움(순서가 뒤바뀌지 않게).
-    - 거래마다 고유 번호(tx_id)를 붙여, 응답만 늦게 와서 다시 보낸 경우에도 지갑이 두 번 반영하지 않음."""
+    """Persist each transaction before sending it to the wallet."""
 
-    def __init__(self):
-        self.pending: Dict[str, deque] = {}
+    def __init__(self, path=None):
+        self.db = sqlite3.connect(path or os.environ.get("SUTDA_OUTBOX_DB", "sutda_outbox.db"))
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS pending (
+                id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, payload TEXT NOT NULL
+            )
+        """)
+        self.db.commit()
+        self.lock = asyncio.Lock()
 
-    def pending_delta(self, user_id: str) -> float:
-        return round(sum(item["delta"] for item in self.pending.get(user_id, ())), 1)
+    async def _flush(self, user_id):
+        rows = self.db.execute(
+            "SELECT id, payload FROM pending WHERE user_id = ? ORDER BY id", (user_id,)
+        ).fetchall()
+        result = None
+        for row_id, payload in rows:
+            result = await asyncio.to_thread(_wallet_http, "POST", "/tx", json.loads(payload))
+            with self.db:
+                self.db.execute("DELETE FROM pending WHERE id = ?", (row_id,))
+        return result
+
+    async def balance(self, user_id, secret, nickname):
+        async with self.lock:
+            await self._flush(user_id)
+            return await wallet_auth(user_id, secret, nickname)
 
     async def tx(self, user_id: str, nickname: str, delta: float, reason: str,
                  win_delta: int = 0, loss_delta: int = 0, current_points: float = 0.0) -> float:
         item = {"user_id": user_id, "nickname": nickname, "game": "sutda", "delta": round(delta, 1),
                 "reason": reason, "win_delta": win_delta, "loss_delta": loss_delta, "tx_id": uuid.uuid4().hex}
-        local = round(max(0.0, current_points + delta), 1)
-        queue = self.pending.get(user_id)
-        if queue:
-            queue.append(item)
-            logging.warning(f"wallet_tx queued behind pending ({user_id}, delta={delta})")
-            return local
-        try:
-            res = await asyncio.to_thread(_wallet_http, "POST", "/tx", item)
-            return float(res["points"])
-        except Exception as e:
-            logging.error(f"wallet_tx failed ({user_id}, delta={delta}): {e} -> 재전송 대기열에 보관")
-            self.pending.setdefault(user_id, deque()).append(item)
-            return local
+        async with self.lock:
+            with self.db:
+                self.db.execute("INSERT INTO pending (user_id, payload) VALUES (?, ?)",
+                                (user_id, json.dumps(item)))
+            try:
+                return float((await self._flush(user_id))["points"])
+            except Exception:
+                logging.exception("Wallet transaction remains queued (%s)", item["tx_id"])
+                return round(max(0.0, current_points + delta), 1)
 
     async def flush_forever(self, interval: float = 5.0):
         while True:
             await asyncio.sleep(interval)
-            for uid in list(self.pending.keys()):
-                queue = self.pending.get(uid)
-                while queue:
+            users = self.db.execute("SELECT DISTINCT user_id FROM pending").fetchall()
+            for (user_id,) in users:
+                async with self.lock:
                     try:
-                        await asyncio.to_thread(_wallet_http, "POST", "/tx", queue[0])
-                        queue.popleft()
-                    except urllib.error.HTTPError as e:
-                        if 400 <= e.code < 500 and e.code != 401:
-                            logging.error(f"wallet_tx rejected permanently ({uid}): {e} {queue[0]}")
-                            queue.popleft()
-                        else:
-                            break
-                    except Exception:
-                        break
-                if queue is not None and not queue:
-                    self.pending.pop(uid, None)
-                    logging.info(f"wallet_tx 대기열 전송 완료 ({uid})")
+                        await self._flush(user_id)
+                    except Exception as error:
+                        logging.warning("Wallet retry deferred: %s", error)
 
 
 WALLET = WalletBook()
@@ -715,7 +719,7 @@ async def set_profile(player: PlayerState, data: dict):
     rec = None
     while rec is None:
         try:
-            rec = await wallet_auth(uid, secret, nick)
+            rec = await WALLET.balance(uid, secret, nick)
         except AuthRejected:
             await send_json(player.ws, {"type": "AUTH_FAIL", "message": "이 아이디는 다른 기기에서 등록되어 있습니다."})
             return
@@ -734,14 +738,14 @@ async def set_profile(player: PlayerState, data: dict):
             if other is not player and not other.is_bot and other.ready and other.user_id == uid:
                 old_ws = other.ws
                 await ROOM.remove_player(other.pid)
+                rec["points"] = other.points
                 if old_ws is not None:
                     await send_json(old_ws, {"type": "NOTICE", "message": "다른 창에서 같은 계정으로 접속해 이 창은 종료됩니다."})
                     asyncio.create_task(old_ws.close())
 
         first = not player.ready
         player.user_id, player.name = uid, nick
-        # [수정 ⑫] 지갑에 아직 못 보낸 거래가 있으면 그만큼 반영한 잔액으로 표시
-        player.points = round(max(0.0, float(rec["points"]) + WALLET.pending_delta(uid)), 1)
+        player.points = float(rec["points"])
         player.ready = True
 
         if first and ROOM.game_running():
